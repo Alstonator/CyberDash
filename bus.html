@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>CYBER_TRANSIT // v2.077_PHANTOM</title>
+  
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0b0c10">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22%230b0c10%22 rx=%2220%22/><text x=%2250%22 y=%2265%22 font-family=%22monospace%22 font-size=%2250%22 fill=%22%2300ffcc%22 text-anchor=%22middle%22 font-weight=%22bold%22>%3E_</text></svg>">
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: #0b0c10;
+      color: #00ffcc;
+      font-family: 'Share Tech Mono', monospace;
+      overflow: hidden;
+      height: 100vh;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    body.shaking {
+      animation: screen-shake 0.3s linear;
+    }
+
+    /* CRT Scanline Overlay */
+    .scanlines {
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+                  linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+      background-size: 100% 4px, 6px 100%;
+      z-index: 90;
+      pointer-events: none;
+    }
+
+    /* --- MECHANICAL SHUTTER STARTUP SCREEN --- */
+    #boot-screen {
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .shutter {
+      flex: 1;
+      background: #121318;
+      border: 4px solid #1a1c23;
+      position: relative;
+      transition: transform 0.8s cubic-bezier(0.77, 0, 0.175, 1);
+      box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.8);
+    }
+
+    .shutter-top {
+      border-bottom: 2px solid #ff0055;
+      transform-origin: top;
+    }
+    .shutter-top::after {
+      content: 'TRANSIT_UPLINK // LOCKED';
+      position: absolute;
+      bottom: 10px; right: 20px;
+      font-size: 0.75rem; color: #ff0055; opacity: 0.5;
+    }
+
+    .shutter-bottom {
+      border-top: 2px solid #ff0055;
+      transform-origin: bottom;
+    }
+    .shutter-bottom::after {
+      content: 'TFWM_NODE_SYNC_v2.077';
+      position: absolute;
+      top: 10px; left: 20px;
+      font-size: 0.75rem; color: #00ffcc; opacity: 0.5;
+    }
+
+    .boot-logo-container {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 110;
+      text-align: center;
+      width: 90%;
+      max-width: 500px;
+      opacity: 0;
+      animation: stamp-in 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) 0.3s forwards;
+    }
+
+    .boot-logo {
+      width: 100%;
+      height: auto;
+      filter: invert(1) sepia(1) saturate(5) hue-rotate(300deg) drop-shadow(0 0 20px #ff0055);
+    }
+
+    #boot-screen.open .shutter-top { transform: translateY(-101%); }
+    #boot-screen.open .shutter-bottom { transform: translateY(101%); }
+    #boot-screen.open .boot-logo-container { 
+      transform: translate(-50%, -50%) scale(0.9);
+      filter: brightness(2) blur(5px);
+      opacity: 0;
+      transition: all 0.4s ease-out;
+    }
+
+    @keyframes stamp-in {
+      0% { transform: translate(-50%, -50%) scale(4); opacity: 0; filter: invert(1) blur(10px); }
+      70% { transform: translate(-50%, -50%) scale(0.95); opacity: 1; filter: invert(1) sepia(1) saturate(5) hue-rotate(300deg) drop-shadow(0 0 30px #ff0055); }
+      100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+    }
+
+    @keyframes screen-shake {
+      0%, 100% { transform: translate(0, 0); }
+      10% { transform: translate(-4px, 2px); }
+      30% { transform: translate(4px, -2px); }
+      50% { transform: translate(-2px, -3px); }
+      70% { transform: translate(3px, 3px); }
+      90% { transform: translate(-1px, -1px); }
+    }
+    /* ----------------------------------------- */
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      position: relative;
+      z-index: 20;
+      gap: 8px;
+    }
+
+    .config-btn {
+      background: transparent;
+      border: 1px solid #ff0055;
+      color: #ff0055;
+      font-family: 'Share Tech Mono', monospace;
+      padding: 6px 10px;
+      cursor: pointer;
+      font-weight: bold;
+      letter-spacing: 1px;
+      font-size: 0.85rem;
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+    
+    .config-btn:hover, .config-btn:active { 
+      background: rgba(255, 0, 85, 0.2); 
+      box-shadow: 0 0 8px rgba(255, 0, 85, 0.4);
+    }
+
+    .btn-cyan {
+      border-color: #00ffcc;
+      color: #00ffcc;
+    }
+    .btn-cyan:hover, .btn-cyan:active {
+      background: rgba(0, 255, 204, 0.15);
+      box-shadow: 0 0 8px rgba(0, 255, 204, 0.4);
+    }
+
+    .matrix-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+      min-height: 0;
+      z-index: 1;
+      position: relative;
+    }
+
+    .cyber-panel {
+      border: 1px solid #00ffcc;
+      background: rgba(11, 12, 16, 0.85);
+      box-shadow: 0 0 12px rgba(0, 255, 204, 0.15), inset 0 0 10px rgba(0, 255, 204, 0.1);
+      padding: 12px;
+      position: relative;
+    }
+
+    .cyber-panel::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; width: 10px; height: 10px;
+      border-top: 2px solid #ff0055;
+      border-left: 2px solid #ff0055;
+    }
+
+    .panel-header {
+      font-size: 0.8rem;
+      letter-spacing: 2px;
+      color: #ff0055;
+      margin-bottom: 8px;
+      border-bottom: 1px solid #ff0055;
+      padding-bottom: 4px;
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Departure Feed Container */
+    .departures-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .departure-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 2px;
+    }
+
+    .departure-list::-webkit-scrollbar { width: 4px; }
+    .departure-list::-webkit-scrollbar-thumb { background: #ff0055; }
+
+    .bus-row {
+      display: grid;
+      grid-template-columns: 64px 1fr auto;
+      align-items: center;
+      gap: 10px;
+      padding: 10px;
+      border: 1px solid rgba(0, 255, 204, 0.35);
+      background: rgba(0, 255, 204, 0.03);
+      position: relative;
+    }
+
+    .bus-row.imminent {
+      border-color: #ff0055;
+      background: rgba(255, 0, 85, 0.08);
+      box-shadow: inset 0 0 12px rgba(255, 0, 85, 0.2);
+    }
+
+    .route-badge {
+      font-size: 1.4rem;
+      font-weight: bold;
+      text-align: center;
+      padding: 4px 0;
+      border: 1px solid #00ffcc;
+      color: #0b0c10;
+      background: #00ffcc;
+      text-shadow: none;
+      letter-spacing: 1px;
+    }
+
+    .bus-row.imminent .route-badge {
+      background: #ff0055;
+      border-color: #ff0055;
+      color: #fff;
+    }
+
+    .bus-dest {
+      font-size: 1.05rem;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bus-meta {
+      font-size: 0.75rem;
+      color: rgba(0, 255, 204, 0.65);
+      margin-top: 2px;
+    }
+
+    .bus-eta {
+      text-align: right;
+      font-size: 1.45rem;
+      font-weight: bold;
+      color: #00ffcc;
+      text-shadow: 0 0 8px rgba(0, 255, 204, 0.6);
+      white-space: nowrap;
+    }
+
+    .bus-row.imminent .bus-eta {
+      color: #ff0055;
+      text-shadow: 0 0 10px #ff0055;
+    }
+
+    /* Poll Progress Bar */
+    .poll-bar-wrap {
+      height: 4px;
+      width: 100%;
+      background: rgba(0, 255, 204, 0.1);
+      margin-top: 8px;
+      overflow: hidden;
+    }
+    .poll-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: #00ffcc;
+      box-shadow: 0 0 6px #00ffcc;
+      transition: width 1s linear;
+    }
+
+    .glitch { animation: glitch-skew 1s infinite linear alternate-reverse; }
+    @keyframes glitch-skew {
+      0% { transform: skew(0deg); }
+      20% { transform: skew(-2deg); }
+      40% { transform: skew(2deg); }
+      60% { transform: skew(-1deg); }
+      80% { transform: skew(1deg); }
+      100% { transform: skew(0deg); }
+    }
+
+    /* Modal Overlay */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0, 0, 0, 0.88);
+      z-index: 50;
+      justify-content: center;
+      align-items: center;
+      backdrop-filter: blur(3px);
+    }
+
+    .modal-content {
+      background: #0b0c10;
+      border: 1px solid #00ffcc;
+      box-shadow: 0 0 25px rgba(0, 255, 204, 0.3);
+      padding: 20px;
+      width: 92%;
+      max-width: 420px;
+      position: relative;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .modal-content label { display: block; margin-top: 10px; color: #00ffcc; font-size: 0.8rem; letter-spacing: 1px; }
+    .modal-content input {
+      width: 100%; padding: 8px; margin-top: 4px;
+      background: rgba(0, 255, 204, 0.05); border: 1px solid #ff0055; color: #fff;
+      font-family: 'Share Tech Mono', monospace; font-size: 0.95rem;
+    }
+    .modal-content input:focus { outline: none; box-shadow: 0 0 8px rgba(255, 0, 85, 0.5); }
+    
+    .modal-buttons { margin-top: 18px; display: flex; justify-content: flex-end; gap: 12px; }
+  </style>
+</head>
+<body>
+  <div class="scanlines"></div>
+
+  <div id="boot-screen">
+    <div class="shutter shutter-top"></div>
+    <div class="boot-logo-container">
+      <img src="Alstonator_Industries_Logo.png" alt="ALSTONATOR INDUSTRIES LOGO" class="boot-logo" onerror="this.style.display='none'; document.getElementById('logo-fallback').style.display='block';">
+      <div id="logo-fallback" style="display:none; font-size: 2rem; font-weight: bold; color: #ff0055; text-shadow: 0 0 10px #ff0055;">[ ALSTONATOR INDUSTRIES ]</div>
+    </div>
+    <div class="shutter shutter-bottom"></div>
+  </div>
+
+  <div class="top-bar">
+    <button class="config-btn btn-cyan" id="btn-switch-dir">[SWITCH_DIR]</button>
+    <div style="display: flex; gap: 8px;">
+      <button class="config-btn btn-cyan" id="btn-force-sync">[SYNC]</button>
+      <button class="config-btn" id="btn-open-config">[SYS_CONFIG]</button>
+    </div>
+  </div>
+  
+  <div class="matrix-grid">
+    <!-- Top Clock & Active Stop Header -->
+    <section class="cyber-panel">
+      <div class="panel-header">
+        <span>TRANSIT_CHRONO</span>
+        <span id="mode-badge" style="color: #00ffcc;">OUTBOUND_NODE</span>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: baseline;">
+        <div id="clock" style="font-size: 2.8rem; text-shadow: 0 0 12px #00ffcc; color: #00ffcc;">00:00:00</div>
+        <div style="text-align: right;">
+          <div id="active-stop-name" style="font-size: 1rem; color: #fff; font-weight: bold;">CHELMSLEY_STOP</div>
+          <div id="active-stop-id" style="font-size: 0.75rem; color: #ff0055;">ID: 4300XXXXX</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Departures List -->
+    <section class="cyber-panel departures-panel">
+      <div class="panel-header">
+        <span>LIVE_DEPARTURE_STREAM</span>
+        <span id="feed-status" style="color: #00ffcc;">STANDBY</span>
+      </div>
+      
+      <div id="departure-list" class="departure-list">
+        <div style="color: rgba(0,255,204,0.6); padding: 10px;">INITIALIZING TELEMETRY LINK...</div>
+      </div>
+
+      <div class="poll-bar-wrap">
+        <div id="poll-bar" class="poll-bar-fill"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal-content">
+      <div class="panel-header" style="font-size: 1.1rem;">TRANSIT NODE PARAMETERS</div>
+      
+      <div style="border-bottom: 1px dashed rgba(255,0,85,0.3); padding-bottom: 10px; margin-bottom: 10px;">
+        <label for="outboundName">OUTBOUND STOP LABEL (MORNING)</label>
+        <input type="text" id="outboundName" placeholder="e.g., CHELMSLEY -> WORK">
+        <label for="outboundId">OUTBOUND NAPTAN STOP ID</label>
+        <input type="text" id="outboundId" placeholder="e.g., 430012345">
+      </div>
+
+      <div style="border-bottom: 1px dashed rgba(255,0,85,0.3); padding-bottom: 10px; margin-bottom: 10px;">
+        <label for="returnName">RETURN STOP LABEL (EVENING)</label>
+        <input type="text" id="returnName" placeholder="e.g., ELMDON -> HOME">
+        <label for="returnId">RETURN NAPTAN STOP ID</label>
+        <input type="text" id="returnId" placeholder="e.g., 430054321">
+      </div>
+
+      <div>
+        <label for="routeFilter">ROUTE FILTER (COMMA-SEPARATED, BLANK = ALL)</label>
+        <input type="text" id="routeFilter" placeholder="e.g., 97A, X12">
+
+        <label for="flipHour">AUTO-FLIP TO RETURN HOUR (0-23)</label>
+        <input type="number" id="flipHour" min="0" max="23" placeholder="12">
+
+        <label for="tfwmAppId">TFWM API APP_ID (LEAVE BLANK FOR DEMO)</label>
+        <input type="text" id="tfwmAppId" placeholder="YOUR_TFWM_APP_ID">
+
+        <label for="tfwmAppKey">TFWM API APP_KEY</label>
+        <input type="password" id="tfwmAppKey" placeholder="YOUR_TFWM_APP_KEY">
+      </div>
+      
+      <div class="modal-buttons">
+        <button class="config-btn" id="btn-cancel-config" style="border-color: #555; color: #aaa;">CANCEL</button>
+        <button class="config-btn" id="btn-save-config">COMMIT DATA</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CyberTransit = {
+      config: {
+        outboundName: "CHELMSLEY -> WORK",
+        outboundId: "4300XXXXX",
+        returnName: "ELMDON -> HOME",
+        returnId: "4300YYYYY",
+        routeFilter: "97A, X12",
+        flipHour: 12,
+        tfwmAppId: "",
+        tfwmAppKey: ""
+      },
+      direction: "outbound", // "outbound" | "return"
+      pollIntervalSec: 30,
+      pollCountdown: 30,
+
+      init() {
+        this.loadConfig();
+        this.autoSelectDirection();
+        this.bindEvents();
+        this.runBootSequence();
+
+        this.updateClock();
+        setInterval(() => {
+          this.updateClock();
+          this.tickPollTimer();
+        }, 1000);
+
+        this.fetchDepartures();
+      },
+
+      runBootSequence() {
+        const bootScreen = document.getElementById('boot-screen');
+        setTimeout(() => {
+          document.body.classList.add('shaking');
+          setTimeout(() => document.body.classList.remove('shaking'), 300);
+        }, 800);
+
+        setTimeout(() => {
+          bootScreen.classList.add('open');
+          setTimeout(() => {
+            bootScreen.style.setProperty('display', 'none', 'important');
+          }, 900);
+        }, 1600);
+      },
+
+      loadConfig() {
+        const saved = localStorage.getItem('cyberTransitConfig');
+        if (saved) {
+          this.config = { ...this.config, ...JSON.parse(saved) };
+        }
+      },
+
+      saveConfig() {
+        this.config.outboundName = document.getElementById('outboundName').value.trim() || "OUTBOUND";
+        this.config.outboundId = document.getElementById('outboundId').value.trim() || "4300XXXXX";
+        this.config.returnName = document.getElementById('returnName').value.trim() || "RETURN";
+        this.config.returnId = document.getElementById('returnId').value.trim() || "4300YYYYY";
+        this.config.routeFilter = document.getElementById('routeFilter').value.trim();
+        this.config.flipHour = parseInt(document.getElementById('flipHour').value, 10) || 12;
+        this.config.tfwmAppId = document.getElementById('tfwmAppId').value.trim();
+        this.config.tfwmAppKey = document.getElementById('tfwmAppKey').value.trim();
+
+        localStorage.setItem('cyberTransitConfig', JSON.stringify(this.config));
+        this.toggleModal(false);
+        this.updateStopHeader();
+        this.fetchDepartures();
+      },
+
+      autoSelectDirection() {
+        const hour = new Date().getHours();
+        this.direction = hour >= this.config.flipHour ? "return" : "outbound";
+        this.updateStopHeader();
+      },
+
+      toggleDirection() {
+        this.direction = this.direction === "outbound" ? "return" : "outbound";
+        this.updateStopHeader();
+        this.fetchDepartures();
+      },
+
+      updateStopHeader() {
+        const isOut = this.direction === "outbound";
+        document.getElementById('mode-badge').innerText = isOut ? "OUTBOUND_NODE" : "RETURN_NODE";
+        document.getElementById('active-stop-name').innerText = (isOut ? this.config.outboundName : this.config.returnName).toUpperCase();
+        document.getElementById('active-stop-id').innerText = `STOP_ID: ${isOut ? this.config.outboundId : this.config.returnId}`;
+      },
+
+      bindEvents() {
+        document.getElementById('btn-switch-dir').addEventListener('click', () => this.toggleDirection());
+        document.getElementById('btn-force-sync').addEventListener('click', () => this.fetchDepartures());
+        document.getElementById('btn-open-config').addEventListener('click', () => this.toggleModal(true));
+        document.getElementById('btn-cancel-config').addEventListener('click', () => this.toggleModal(false));
+        document.getElementById('btn-save-config').addEventListener('click', () => this.saveConfig());
+      },
+
+      toggleModal(show) {
+        const modal = document.getElementById('settingsModal');
+        if (show) {
+          document.getElementById('outboundName').value = this.config.outboundName;
+          document.getElementById('outboundId').value = this.config.outboundId;
+          document.getElementById('returnName').value = this.config.returnName;
+          document.getElementById('returnId').value = this.config.returnId;
+          document.getElementById('routeFilter').value = this.config.routeFilter;
+          document.getElementById('flipHour').value = this.config.flipHour;
+          document.getElementById('tfwmAppId').value = this.config.tfwmAppId;
+          document.getElementById('tfwmAppKey').value = this.config.tfwmAppKey;
+          modal.style.display = 'flex';
+        } else {
+          modal.style.display = 'none';
+        }
+      },
+
+      updateClock() {
+        const now = new Date();
+        document.getElementById('clock').innerText = now.toTimeString().split(' ')[0];
+      },
+
+      tickPollTimer() {
+        this.pollCountdown--;
+        if (this.pollCountdown <= 0) {
+          this.fetchDepartures();
+        } else {
+          const pct = (this.pollCountdown / this.pollIntervalSec) * 100;
+          document.getElementById('poll-bar').style.width = `${pct}%`;
+        }
+      },
+
+      async fetchDepartures() {
+        this.pollCountdown = this.pollIntervalSec;
+        document.getElementById('poll-bar').style.width = '100%';
+        const statusEl = document.getElementById('feed-status');
+        statusEl.innerText = "SYNCING...";
+        statusEl.style.color = "#ff0055";
+
+        const stopId = this.direction === "outbound" ? this.config.outboundId : this.config.returnId;
+
+        // If API credentials are blank, render simulated feed so UI can be previewed immediately
+        if (!this.config.tfwmAppId || !this.config.tfwmAppKey || stopId.includes("XXXX") || stopId.includes("YYYY")) {
+          statusEl.innerText = "SIM_MODE // NO_KEY";
+          statusEl.style.color = "#00ffcc";
+          this.renderDepartures(this.getSimulatedData());
+          return;
+        }
+
+        try {
+          const url = `https://api.tfwm.org.uk/StopPoint/${encodeURIComponent(stopId)}/Arrivals?app_id=${encodeURIComponent(this.config.tfwmAppId)}&app_key=${encodeURIComponent(this.config.tfwmAppKey)}`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP_${res.status}`);
+
+          const raw = await res.json();
+          const parsed = raw.map(item => ({
+            line: (item.lineName || item.lineId || "???").toUpperCase(),
+            destination: (item.destinationName || "UNKNOWN_DEST").toUpperCase(),
+            mins: Math.max(0, Math.round((item.timeToStation || 0) / 60)),
+            operator: item.operatorName || "NX_WEST_MIDLANDS",
+            live: true
+          }));
+
+          statusEl.innerText = `LIVE // ${new Date().toTimeString().slice(0,5)}`;
+          statusEl.style.color = "#00ffcc";
+          this.renderDepartures(parsed);
+        } catch (err) {
+          statusEl.innerText = "UPLINK_ERR";
+          statusEl.style.color = "#ff0055";
+          document.getElementById('departure-list').innerHTML = `
+            <div style="color: #ff0055; padding: 12px; border: 1px solid #ff0055;" class="glitch">
+              > TELEMETRY_LINK_FAILED (${err.message})<br>
+              > CHECK STOP_ID OR API KEYS IN [SYS_CONFIG]
+            </div>
+          `;
+        }
+      },
+
+      renderDepartures(list) {
+        const container = document.getElementById('departure-list');
+        
+        // Optional route filtering
+        const allowedRoutes = this.config.routeFilter
+          ? this.config.routeFilter.split(',').map(r => r.trim().toUpperCase()).filter(Boolean)
+          : [];
+
+        let filtered = list.sort((a, b) => a.mins - b.mins);
+        if (allowedRoutes.length > 0) {
+          filtered = filtered.filter(b => allowedRoutes.includes(b.line));
+        }
+
+        if (filtered.length === 0) {
+          container.innerHTML = `<div style="color: rgba(0,255,204,0.6); padding: 12px;">> NO MATCHING UNITS IN SECTOR.</div>`;
+          return;
+        }
+
+        container.innerHTML = filtered.slice(0, 8).map(bus => {
+          const isImminent = bus.mins <= 3;
+          const etaLabel = bus.mins === 0 ? "DUE" : `${bus.mins} MIN`;
+          return `
+            <div class="bus-row ${isImminent ? 'imminent' : ''}">
+              <div class="route-badge">${bus.line}</div>
+              <div style="min-width: 0;">
+                <div class="bus-dest">${bus.destination}</div>
+                <div class="bus-meta">${bus.live ? 'GPS_TRACKED' : 'SIM_TELEMETRY'} // ${bus.operator}</div>
+              </div>
+              <div class="bus-eta ${bus.mins === 0 ? 'glitch' : ''}">${etaLabel}</div>
+            </div>
+          `;
+        }).join('');
+      },
+
+      getSimulatedData() {
+        const isOut = this.direction === "outbound";
+        return isOut ? [
+          { line: "97A", destination: "BIRMINGHAM CITY CENTRE", mins: 2, operator: "NX WEST MIDLANDS", live: false },
+          { line: "X12", destination: "SOLIHULL STATION", mins: 7, operator: "NX WEST MIDLANDS", live: false },
+          { line: "97A", destination: "BIRMINGHAM CITY CENTRE", mins: 14, operator: "NX WEST MIDLANDS", live: false },
+          { line: "X12", destination: "SOLIHULL STATION", mins: 22, operator: "NX WEST MIDLANDS", live: false }
+        ] : [
+          { line: "X12", destination: "CHELMSLEY WOOD", mins: 1, operator: "NX WEST MIDLANDS", live: false },
+          { line: "97A", destination: "CHELMSLEY WOOD", mins: 9, operator: "NX WEST MIDLANDS", live: false },
+          { line: "X12", destination: "CHELMSLEY WOOD", mins: 18, operator: "NX WEST MIDLANDS", live: false }
+        ];
+      }
+    };
+
+    CyberTransit.init();
+  </script>
+</body>
+</html>
