@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>CYBER_TRANSIT // v2.077_PHANTOM</title>
   
-  <link rel="manifest" href="manifest.json">
+  <link rel="manifest" href="bus-manifest.json">
   <meta name="theme-color" content="#0b0c10">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -377,8 +377,8 @@
       <div style="display: flex; justify-content: space-between; align-items: baseline;">
         <div id="clock" style="font-size: 2.8rem; text-shadow: 0 0 12px #00ffcc; color: #00ffcc;">00:00:00</div>
         <div style="text-align: right;">
-          <div id="active-stop-name" style="font-size: 1rem; color: #fff; font-weight: bold;">CHELMSLEY_STOP</div>
-          <div id="active-stop-id" style="font-size: 0.75rem; color: #ff0055;">ID: 4300XXXXX</div>
+          <div id="active-stop-name" style="font-size: 1rem; color: #fff; font-weight: bold;">CHELMSLEY -> WORK</div>
+          <div id="active-stop-id" style="font-size: 0.75rem; color: #ff0055;">STOP_ID: 43000175502</div>
         </div>
       </div>
     </section>
@@ -409,14 +409,14 @@
         <label for="outboundName">OUTBOUND STOP LABEL (MORNING)</label>
         <input type="text" id="outboundName" placeholder="e.g., CHELMSLEY -> WORK">
         <label for="outboundId">OUTBOUND NAPTAN STOP ID</label>
-        <input type="text" id="outboundId" placeholder="e.g., 430012345">
+        <input type="text" id="outboundId" placeholder="e.g., 43000175502">
       </div>
 
       <div style="border-bottom: 1px dashed rgba(255,0,85,0.3); padding-bottom: 10px; margin-bottom: 10px;">
         <label for="returnName">RETURN STOP LABEL (EVENING)</label>
         <input type="text" id="returnName" placeholder="e.g., ELMDON -> HOME">
         <label for="returnId">RETURN NAPTAN STOP ID</label>
-        <input type="text" id="returnId" placeholder="e.g., 430054321">
+        <input type="text" id="returnId" placeholder="e.g., 43000170202">
       </div>
 
       <div>
@@ -426,11 +426,8 @@
         <label for="flipHour">AUTO-FLIP TO RETURN HOUR (0-23)</label>
         <input type="number" id="flipHour" min="0" max="23" placeholder="12">
 
-        <label for="tfwmAppId">TFWM API APP_ID (LEAVE BLANK FOR DEMO)</label>
-        <input type="text" id="tfwmAppId" placeholder="YOUR_TFWM_APP_ID">
-
-        <label for="tfwmAppKey">TFWM API APP_KEY</label>
-        <input type="password" id="tfwmAppKey" placeholder="YOUR_TFWM_APP_KEY">
+        <label for="proxyUrl">CLOUDFLARE RELAY URL</label>
+        <input type="text" id="proxyUrl" placeholder="https://cyber-transit-relay.fable3lover.workers.dev">
       </div>
       
       <div class="modal-buttons">
@@ -444,15 +441,14 @@
     const CyberTransit = {
       config: {
         outboundName: "CHELMSLEY -> WORK",
-        outboundId: "4300XXXXX",
+        outboundId: "43000175502",
         returnName: "ELMDON -> HOME",
-        returnId: "4300YYYYY",
-        routeFilter: "97A, X12",
+        returnId: "43000170202",
+        routeFilter: "",
         flipHour: 12,
-        tfwmAppId: "",
-        tfwmAppKey: ""
+        proxyUrl: "https://cyber-transit-relay.fable3lover.workers.dev"
       },
-      direction: "outbound", // "outbound" | "return"
+      direction: "outbound",
       pollIntervalSec: 30,
       pollCountdown: 30,
 
@@ -490,18 +486,20 @@
         const saved = localStorage.getItem('cyberTransitConfig');
         if (saved) {
           this.config = { ...this.config, ...JSON.parse(saved) };
+          if (!this.config.proxyUrl) {
+            this.config.proxyUrl = "https://cyber-transit-relay.fable3lover.workers.dev";
+          }
         }
       },
 
       saveConfig() {
         this.config.outboundName = document.getElementById('outboundName').value.trim() || "OUTBOUND";
-        this.config.outboundId = document.getElementById('outboundId').value.trim() || "4300XXXXX";
+        this.config.outboundId = document.getElementById('outboundId').value.trim() || "43000175502";
         this.config.returnName = document.getElementById('returnName').value.trim() || "RETURN";
-        this.config.returnId = document.getElementById('returnId').value.trim() || "4300YYYYY";
+        this.config.returnId = document.getElementById('returnId').value.trim() || "43000170202";
         this.config.routeFilter = document.getElementById('routeFilter').value.trim();
         this.config.flipHour = parseInt(document.getElementById('flipHour').value, 10) || 12;
-        this.config.tfwmAppId = document.getElementById('tfwmAppId').value.trim();
-        this.config.tfwmAppKey = document.getElementById('tfwmAppKey').value.trim();
+        this.config.proxyUrl = document.getElementById('proxyUrl').value.trim() || "https://cyber-transit-relay.fable3lover.workers.dev";
 
         localStorage.setItem('cyberTransitConfig', JSON.stringify(this.config));
         this.toggleModal(false);
@@ -545,8 +543,7 @@
           document.getElementById('returnId').value = this.config.returnId;
           document.getElementById('routeFilter').value = this.config.routeFilter;
           document.getElementById('flipHour').value = this.config.flipHour;
-          document.getElementById('tfwmAppId').value = this.config.tfwmAppId;
-          document.getElementById('tfwmAppKey').value = this.config.tfwmAppKey;
+          document.getElementById('proxyUrl').value = this.config.proxyUrl;
           modal.style.display = 'flex';
         } else {
           modal.style.display = 'none';
@@ -577,16 +574,10 @@
 
         const stopId = this.direction === "outbound" ? this.config.outboundId : this.config.returnId;
 
-        // If API credentials are blank, render simulated feed so UI can be previewed immediately
-        if (!this.config.tfwmAppId || !this.config.tfwmAppKey || stopId.includes("XXXX") || stopId.includes("YYYY")) {
-          statusEl.innerText = "SIM_MODE // NO_KEY";
-          statusEl.style.color = "#00ffcc";
-          this.renderDepartures(this.getSimulatedData());
-          return;
-        }
-
         try {
-          const url = `https://api.tfwm.org.uk/StopPoint/${encodeURIComponent(stopId)}/Arrivals?app_id=${encodeURIComponent(this.config.tfwmAppId)}&app_key=${encodeURIComponent(this.config.tfwmAppKey)}`;
+          const base = this.config.proxyUrl.replace(/\/$/, "");
+          const url = `${base}/?stop=${encodeURIComponent(stopId)}`;
+
           const res = await fetch(url);
           if (!res.ok) throw new Error(`HTTP_${res.status}`);
 
@@ -595,7 +586,7 @@
             line: (item.lineName || item.lineId || "???").toUpperCase(),
             destination: (item.destinationName || "UNKNOWN_DEST").toUpperCase(),
             mins: Math.max(0, Math.round((item.timeToStation || 0) / 60)),
-            operator: item.operatorName || "NX_WEST_MIDLANDS",
+            operator: (item.operatorName || "WEST MIDLANDS BUS").toUpperCase(),
             live: true
           }));
 
@@ -608,7 +599,7 @@
           document.getElementById('departure-list').innerHTML = `
             <div style="color: #ff0055; padding: 12px; border: 1px solid #ff0055;" class="glitch">
               > TELEMETRY_LINK_FAILED (${err.message})<br>
-              > CHECK STOP_ID OR API KEYS IN [SYS_CONFIG]
+              > CHECK STOP_ID OR RELAY_URL IN [SYS_CONFIG]
             </div>
           `;
         }
@@ -617,7 +608,6 @@
       renderDepartures(list) {
         const container = document.getElementById('departure-list');
         
-        // Optional route filtering
         const allowedRoutes = this.config.routeFilter
           ? this.config.routeFilter.split(',').map(r => r.trim().toUpperCase()).filter(Boolean)
           : [];
@@ -640,26 +630,12 @@
               <div class="route-badge">${bus.line}</div>
               <div style="min-width: 0;">
                 <div class="bus-dest">${bus.destination}</div>
-                <div class="bus-meta">${bus.live ? 'GPS_TRACKED' : 'SIM_TELEMETRY'} // ${bus.operator}</div>
+                <div class="bus-meta">GPS_TRACKED // ${bus.operator}</div>
               </div>
               <div class="bus-eta ${bus.mins === 0 ? 'glitch' : ''}">${etaLabel}</div>
             </div>
           `;
         }).join('');
-      },
-
-      getSimulatedData() {
-        const isOut = this.direction === "outbound";
-        return isOut ? [
-          { line: "97A", destination: "BIRMINGHAM CITY CENTRE", mins: 2, operator: "NX WEST MIDLANDS", live: false },
-          { line: "X12", destination: "SOLIHULL STATION", mins: 7, operator: "NX WEST MIDLANDS", live: false },
-          { line: "97A", destination: "BIRMINGHAM CITY CENTRE", mins: 14, operator: "NX WEST MIDLANDS", live: false },
-          { line: "X12", destination: "SOLIHULL STATION", mins: 22, operator: "NX WEST MIDLANDS", live: false }
-        ] : [
-          { line: "X12", destination: "CHELMSLEY WOOD", mins: 1, operator: "NX WEST MIDLANDS", live: false },
-          { line: "97A", destination: "CHELMSLEY WOOD", mins: 9, operator: "NX WEST MIDLANDS", live: false },
-          { line: "X12", destination: "CHELMSLEY WOOD", mins: 18, operator: "NX WEST MIDLANDS", live: false }
-        ];
       }
     };
 
